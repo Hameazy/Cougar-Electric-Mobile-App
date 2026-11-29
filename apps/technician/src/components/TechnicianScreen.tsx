@@ -12,29 +12,39 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 type ScreenProps = {
   title: string;
   subtitle: string;
+  eyebrow?: string;
+  backLabel?: string;
+  backAccessibilityLabel?: string;
+  onBack?: () => void;
   children: ReactNode;
 };
 
-// Shared layout for Messages, Earnings and Settings.
+// Shared layout for Technician sub-screens.
 export default function TechnicianScreen({
   title,
   subtitle,
+  eyebrow = 'TECHNICIAN WORKSPACE',
+  backLabel = '‹ Back to Home',
+  backAccessibilityLabel = 'Back to home',
+  onBack,
   children,
 }: ScreenProps) {
+  const handleBack = onBack ?? (() => router.replace('/'));
+
   return (
     <SafeAreaView style={styles.safe}>
       <ScrollView contentContainerStyle={styles.content}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Back to home"
-          onPress={() => router.replace('/')}
+          accessibilityLabel={backAccessibilityLabel}
+          onPress={handleBack}
           style={styles.backButton}
         >
-          <Text style={styles.backText}>‹ Back to Home</Text>
+          <Text style={styles.backText}>{backLabel}</Text>
         </Pressable>
 
         <View style={styles.header}>
-          <Text style={styles.brand}>TECHNICIAN WORKSPACE</Text>
+          <Text style={styles.brand}>{eyebrow}</Text>
           <Text accessibilityRole="header" style={styles.title}>
             {title}
           </Text>

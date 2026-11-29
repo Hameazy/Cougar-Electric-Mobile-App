@@ -10,7 +10,7 @@ This app helps customers request electrical service and find an available electr
 
 ## How to run
 
-Install Node.js 24 and get the Firebase `.env` settings from the team for each app folder. From the main project folder, run:
+Install Node.js 24 and place the `.env` file in the main project folder. From that folder, run:
 
 ```bash
 npm install
