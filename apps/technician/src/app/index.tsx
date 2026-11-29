@@ -35,6 +35,10 @@ const navigate = (destination: string) => {
       router.push('/navigation');
       break;
 
+    case 'on-site':
+      router.push('/on-site');
+      break;
+
     case 'messages':
       router.push('/messages');
       break;
