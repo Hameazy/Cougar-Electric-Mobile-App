@@ -51,6 +51,10 @@ const navigate = (destination: string) => {
       router.push('/settings');
       break;
 
+     case 'work-documentation':
+      router.push('/work-documentation');
+      break;
+
     default:
       router.push({
         pathname: '/[destination]',

@@ -10,7 +10,7 @@ This app helps customers request electrical service and find an available electr
 
 ## How to run
 
-Install Node.js 24 and place the `.env` file in the main project folder. From that folder, run:
+Install Node.js 24. In the main project folder, copy `.env.example` to a new file named `.env` and paste in the Firebase settings from the team. Both apps read this one file, and the map works without any map key. Then run:
 
 ```bash
 npm install
