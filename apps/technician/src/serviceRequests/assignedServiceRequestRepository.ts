@@ -1,15 +1,19 @@
 import {
   collection,
   doc,
+  deleteField,
   getFirestore,
   onSnapshot,
   query,
+  runTransaction,
+  serverTimestamp,
   where,
   type DocumentData,
   type DocumentSnapshot,
   type QueryDocumentSnapshot,
   type Unsubscribe,
 } from 'firebase/firestore';
+import { getAuth } from 'firebase/auth';
 import { app } from '../../../../packages/backend/firebaseApp';
 import {
   isNavigableServiceRequestStatus,
@@ -143,4 +147,66 @@ export function subscribeToNavigableAssignments(
     },
     (error) => onError(readErrorMessage(error)),
   );
+}
+
+async function updateAssignedRequest(
+  requestId: string,
+  technicianId: string,
+  action: 'accept' | 'decline',
+): Promise<void> {
+  const user = getAuth(app).currentUser;
+  if (!user || user.uid !== technicianId) {
+    throw new Error('Please sign in again before updating this job.');
+  }
+
+  if (!requestId.trim() || requestId.includes('/')) {
+    throw new Error('This service request link is invalid.');
+  }
+
+  const requestRef = doc(db, SERVICE_REQUESTS_COLLECTION, requestId);
+
+  await runTransaction(db, async (transaction) => {
+    const snapshot = await transaction.get(requestRef);
+    if (!snapshot.exists()) throw new Error('This service request no longer exists.');
+
+    const data = snapshot.data();
+    const assignedTechnician = isRecord(data.assignedTechnician)
+      ? data.assignedTechnician
+      : null;
+
+    if (assignedTechnician?.id !== technicianId) {
+      throw new Error('This service request is not assigned to your technician account.');
+    }
+
+    if (data.status !== 'matched') {
+      throw new Error('This service request is no longer waiting for a response.');
+    }
+
+    if (action === 'accept') {
+      transaction.update(requestRef, {
+        status: 'en-route',
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      transaction.update(requestRef, {
+        status: 'pending',
+        assignedTechnician: deleteField(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+  });
+}
+
+export function acceptAssignedServiceRequest(
+  requestId: string,
+  technicianId: string,
+): Promise<void> {
+  return updateAssignedRequest(requestId, technicianId, 'accept');
+}
+
+export function declineAssignedServiceRequest(
+  requestId: string,
+  technicianId: string,
+): Promise<void> {
+  return updateAssignedRequest(requestId, technicianId, 'decline');
 }

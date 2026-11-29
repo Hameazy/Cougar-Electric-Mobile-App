@@ -1,4 +1,11 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { getAuth, onAuthStateChanged } from 'firebase/auth';
+import {
+  doc,
+  getFirestore,
+  onSnapshot,
+  type DocumentData,
+} from 'firebase/firestore';
 import { useEffect, useState } from 'react';
 import {
   Pressable,
@@ -9,6 +16,13 @@ import {
   View,
 } from 'react-native';
 import TechnicianScreen from '../components/TechnicianScreen';
+import { app } from '../../../../packages/backend/firebaseApp';
+import {
+  writeTechnicianAvailability,
+  type TechnicianAvailabilityStatus,
+} from '../technician/technicianAvailability';
+
+const TECHNICIANS_COLLECTION = 'technicians';
 
 type Settings = {
   available: boolean;
@@ -45,6 +59,8 @@ const skillOptions = [
 export default function TechnicianSettings() {
   const [settings, setSettings] =
     useState<Settings>(defaultSettings);
+  const [technicianId, setTechnicianId] = useState<string | undefined>();
+  const [firestoreLoaded, setFirestoreLoaded] = useState(false);
 
   const [feedback, setFeedback] = useState('');
   const [error, setError] = useState(false);
@@ -73,6 +89,43 @@ export default function TechnicianSettings() {
 
     loadSettings();
   }, []);
+
+  // Sync availability with Firestore so dispatch can see it.
+  useEffect(() => {
+    if (!technicianId) {
+      return;
+    }
+
+    const stopAuth = onAuthStateChanged(getAuth(app), (user) => {
+      setTechnicianId(user?.uid);
+      if (!user) {
+        setFirestoreLoaded(true);
+        return;
+      }
+
+      const unsubscribe = onSnapshot(
+        doc(getFirestore(app), TECHNICIANS_COLLECTION, user.uid),
+        (snapshot) => {
+          if (snapshot.exists()) {
+            const data = snapshot.data() as DocumentData;
+            const availability = data.availability;
+            if (availability === 'available' || availability === 'busy') {
+              setSettings(previous => ({
+                ...previous,
+                available: availability === 'available',
+              }));
+            }
+          }
+          setFirestoreLoaded(true);
+        },
+        () => setFirestoreLoaded(true),
+      );
+
+      return () => unsubscribe();
+    });
+
+    return () => stopAuth();
+  }, [technicianId]);
 
   function updateSettings(changes: Partial<Settings>) {
     setSettings(previous => ({
@@ -133,16 +186,31 @@ export default function TechnicianSettings() {
     }
   }
 
+  function handleAvailabilityChange(value: boolean) {
+    updateSettings({ available: value });
+
+    if (!technicianId) {
+      setFeedback('Sign in required to share availability with dispatch.');
+      return;
+    }
+
+    const status: TechnicianAvailabilityStatus = value ? 'available' : 'busy';
+    writeTechnicianAvailability(technicianId, status).catch(() => {
+      setError(true);
+      setFeedback('Unable to update availability. Please try again.');
+    });
+  }
+
   return (
     <TechnicianScreen
       title="Settings"
       subtitle="Manage your availability and service preferences."
     >
       <View style={styles.notice}>
-        <Text style={styles.noticeTitle}>LOCAL PREFERENCES</Text>
+        <Text style={styles.noticeTitle}>LIVE DISPATCH</Text>
         <Text style={styles.detail}>
-          Settings are saved on this device. Live dispatch
-          integration is not connected yet.
+          Your availability is shared with Cougar Electric dispatch so
+          customers can see when you are ready for jobs.
         </Text>
       </View>
 
@@ -169,10 +237,8 @@ export default function TechnicianSettings() {
               <Switch
                 accessibilityLabel="Available for jobs"
                 value={settings.available}
-                disabled={saving}
-                onValueChange={value =>
-                  updateSettings({ available: value })
-                }
+                disabled={saving || !firestoreLoaded}
+                onValueChange={handleAvailabilityChange}
                 trackColor={{
                   false: '#354157',
                   true: '#20CC79',

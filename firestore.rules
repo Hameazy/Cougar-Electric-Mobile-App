@@ -62,14 +62,37 @@ service cloud.firestore {
             ])
           )
         );
+      allow update: if request.auth != null
+        && isAssignedTechnician(resource.data)
+        && resource.data.status == 'matched'
+        && request.resource.data.updatedAt == request.time
+        && (
+          (
+            request.resource.data.status == 'en-route'
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+          || (
+            request.resource.data.status == 'pending'
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'assignedTechnician', 'updatedAt'])
+          )
+        );
       allow delete: if false;
     }
 
     // Customers may read only technicians explicitly marked available.
     // Technician accounts and locations are written by the matching/admin workflow.
     match /technicians/{technicianId} {
-      allow read: if request.auth != null && resource.data.availability == 'available';
-      allow write: if false;
+      allow read: if isOwner(technicianId)
+        || (request.auth != null && resource.data.availability == 'available');
+      allow create: if isOwner(technicianId)
+        && validTechnicianAccount(request.resource.data)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+      allow update: if isOwner(technicianId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['availability', 'updatedAt'])
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.availability in ['available', 'busy'];
+      allow delete: if false;
     }
 
     // Customers can send a message to the shared technician queue and read
@@ -133,6 +156,18 @@ service cloud.firestore {
         && data.assignedTechnician is map
         && data.assignedTechnician.keys().hasAll(['id'])
         && data.assignedTechnician.id == request.auth.uid;
+    }
+
+    function validTechnicianAccount(data) {
+      return data.keys().hasAll(['name', 'email', 'role', 'availability', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'email', 'role', 'availability', 'createdAt', 'updatedAt'])
+        && data.name is string && data.name.trim().size() > 0 && data.name.size() <= 100
+        && data.email is string && data.email.matches('[^\\s@]+@[^\\s@]+\\.[^\\s@]+')
+        && data.email.size() <= 254
+        && data.role == 'technician'
+        && data.availability in ['available', 'busy']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
     }
 
     // Same rules as the Create Account screen (src/helpers/AccountHelp.ts),
